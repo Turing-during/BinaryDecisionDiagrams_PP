@@ -75,14 +75,24 @@ restrict exp index boolVal =
 -- The question suggests the following definition (in terms of buildBDD')
 -- but you are free to implement the function differently if you wish.
 buildBDD :: BExp -> [Index] -> BDD
-buildBDD 
-  = undefined
+buildBDD exp indexes = buildy exp 2 indexes
+    where
+        buildy :: BExp -> NodeId -> [Index] -> BDD
+	buildy exp id (i:[]) = (id, [(id, (i, leftId, rightId))])
+	    where
+	        Prim leftBool = simplify $ restrict exp i False
+		Prim rightBool = simplify $ restrict exp i True
+	        leftId = fromEnum leftBool
+		rightId = fromEnum rightBool
 
--- Potential helper function for buildBDD which you are free
--- to define/modify/ignore/delete/embed as you see fit.
-buildBDD' :: BExp -> NodeId -> [Index] -> BDD
-buildBDD' 
-  = undefined
+	buildy exp id (i:is) = (id, (id, (i, leftId, rightId)) : leftNodes ++ rightNodes)
+	    where
+	        leftId = 2 * id
+		rightId = leftId + 1
+		leftExp = simplify $ restrict exp i False
+		rightExp = simplify $ restrict exp i True
+	        (_, leftNodes) = buildy leftExp leftId is
+		(_, rightNodes) = buildy rightExp rightId is
 
 ------------------------------------------------------
 -- PART IV

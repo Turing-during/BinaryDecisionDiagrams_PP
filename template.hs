@@ -48,12 +48,24 @@ sat = go []
 -- PART II
 
 simplify :: BExp -> BExp
-simplify 
-  = undefined
+simplify (Not (Prim True)) = Prim False
+simplify (Not (Prim _)) = Prim True
+simplify (And (Prim True) (Prim True)) = Prim True
+simplify (And (Prim _) (Prim _)) = Prim False
+simplify (Or (Prim False) (Prim False)) = Prim False
+simplify (Or (Prim _) (Prim _)) = Prim True
+simplify exp = exp
 
 restrict :: BExp -> Index -> Bool -> BExp
-restrict 
-  = undefined
+restrict exp index boolVal =
+    case exp of
+        IdRef index'
+	    | index == index' -> Prim boolVal
+	    | otherwise -> IdRef index'
+	Not exp' -> simplify (Not (restrict exp' index boolVal))
+	And exp1 exp2 -> simplify (And (restrict exp1 index boolVal ) (restrict exp2 index boolVal ))
+	Or exp1 exp2 -> simplify (Or (restrict exp1 index boolVal ) (restrict exp2 index boolVal ))
+	exp' -> exp'
 
 ------------------------------------------------------
 -- PART III

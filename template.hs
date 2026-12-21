@@ -25,28 +25,38 @@ checkSat :: BDD -> Env -> Bool
 checkSat (1, _) _ = True
 checkSat (0, _) _ = False
 checkSat (id, nodes) env =
-    case boolVal of
-        True -> checkSat (right, nodes) env
-	_ -> checkSat (left, nodes) env
-        where
-            (rootIndex, left, right) = lookUp id nodes
-	    boolVal = lookUp rootIndex env
-
+    if boolVal
+        then checkSat (right, nodes) env
+        else checkSat (left, nodes) env
+    where
+        (rootIndex, left, right) = lookUp id nodes
+        boolVal = lookUp rootIndex env
+{-
 sat :: BDD -> [[(Index, Bool)]]
 sat = go []
     where
-	go :: Env -> BDD -> [Env]
+        go :: Env -> BDD -> [Env]
         go env (1, _) = [env]
         go _ (0, _) = []
         go env (id, nodes) = go leftEnv (left, nodes) ++ go rightEnv (right, nodes) 
-	    where
-	        (rootIndex, left, right) = lookUp id nodes
-		leftEnv = (rootIndex, False) : env
-		rightEnv = (rootIndex, True) : env
+            where
+                (rootIndex, left, right) = lookUp id nodes
+                leftEnv = (rootIndex, False) : env
+                rightEnv = (rootIndex, True) : env
+-}
+
+sat :: BDD -> [Env]
+sat (0, _) = []
+sat (1, _) = [[]]
+sat (id, nodes) =
+    [(index, False) : env | env <- sat (left, nodes)] ++
+    [(index, True) : env | env <- sat (right, nodes)]
+    where
+        (index, left, right) = lookUp id nodes
 
 ------------------------------------------------------
 -- PART II
-
+{-
 simplify :: BExp -> BExp
 simplify (Not (Prim True)) = Prim False
 simplify (Not (Prim _)) = Prim True
@@ -55,17 +65,24 @@ simplify (And (Prim _) (Prim _)) = Prim False
 simplify (Or (Prim False) (Prim False)) = Prim False
 simplify (Or (Prim _) (Prim _)) = Prim True
 simplify exp = exp
+-}
+
+simplify :: BExp -> BExp
+simplify (Not (Prim b)) = Prim (not b)
+simplify (And (Prim b1) (Prim b2)) = Prim (b1 && b2)
+simplify (Or (Prim b1) (Prim b2)) = Prim (b1 || b2)
+simplify exp = exp
 
 restrict :: BExp -> Index -> Bool -> BExp
 restrict exp index boolVal =
     case exp of
         IdRef index'
-	    | index == index' -> Prim boolVal
-	    | otherwise -> IdRef index'
-	Not exp' -> simplify (Not (restrict exp' index boolVal))
-	And exp1 exp2 -> simplify (And (restrict exp1 index boolVal ) (restrict exp2 index boolVal ))
-	Or exp1 exp2 -> simplify (Or (restrict exp1 index boolVal ) (restrict exp2 index boolVal ))
-	exp' -> exp'
+            | index == index' -> Prim boolVal
+            | otherwise -> IdRef index'
+        Not exp' -> simplify (Not (restrict exp' index boolVal))
+        And exp1 exp2 -> simplify (And (restrict exp1 index boolVal ) (restrict exp2 index boolVal ))
+        Or exp1 exp2 -> simplify (Or (restrict exp1 index boolVal ) (restrict exp2 index boolVal ))
+        exp' -> exp'
 
 ------------------------------------------------------
 -- PART III
@@ -74,25 +91,43 @@ restrict exp index boolVal =
 --     in the Index list; there are no other elements
 -- The question suggests the following definition (in terms of buildBDD')
 -- but you are free to implement the function differently if you wish.
+{-
 buildBDD :: BExp -> [Index] -> BDD
 buildBDD exp indexes = buildy exp 2 indexes
     where
         buildy :: BExp -> NodeId -> [Index] -> BDD
-	buildy exp id (i:[]) = (id, [(id, (i, leftId, rightId))])
-	    where
-	        Prim leftBool = simplify $ restrict exp i False
-		Prim rightBool = simplify $ restrict exp i True
-	        leftId = fromEnum leftBool
-		rightId = fromEnum rightBool
+        buildy exp id (i:[]) = (id, [(id, (i, leftId, rightId))])
+            where
+                Prim leftBool = simplify $ restrict exp i False
+                Prim rightBool = simplify $ restrict exp i True
+                leftId = fromEnum leftBool
+                rightId = fromEnum rightBool
 
-	buildy exp id (i:is) = (id, (id, (i, leftId, rightId)) : leftNodes ++ rightNodes)
-	    where
-	        leftId = 2 * id
-		rightId = leftId + 1
-		leftExp = simplify $ restrict exp i False
-		rightExp = simplify $ restrict exp i True
-	        (_, leftNodes) = buildy leftExp leftId is
-		(_, rightNodes) = buildy rightExp rightId is
+        buildy exp id (i:is) = (id, (id, (i, leftId, rightId)) : leftNodes ++ rightNodes)
+            where
+                leftId = 2 * id
+                rightId = leftId + 1
+                leftExp = simplify $ restrict exp i False
+                rightExp = simplify $ restrict exp i True
+                (_, leftNodes) = buildy leftExp leftId is
+                (_, rightNodes) = buildy rightExp rightId is
+                -}
+
+buildBDD :: BExp -> [Index] -> BDD
+buildBDD exp indexes = buildy exp 2 indexes
+    where
+        buildy :: BExp -> NodeId -> [Index] -> BDD
+        buildy (Prim False) _ [] = (0, [])
+        buildy (Prim True) _ [] = (1, [])
+
+        buildy exp id (i:is) = (id, (id, (i, leftRoot, rightRoot)) : leftNodes ++ rightNodes)
+            where
+                leftId = 2 * id
+                rightId = leftId + 1
+                leftExp = restrict exp i False
+                rightExp = restrict exp i True
+                (leftRoot, leftNodes) = buildy leftExp leftId is
+                (rightRoot, rightNodes) = buildy rightExp rightId is
 
 ------------------------------------------------------
 -- PART IV
